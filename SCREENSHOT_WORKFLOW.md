@@ -23,3 +23,14 @@ job descriptions/company profiles. Their response format and save_draft behavior
 are unchanged. No separate A2A capability notification is sent to another agent.
 
 Validation: python -B -W ignore::DeprecationWarning -m unittest discover -s tests -v
+
+## Resume attachment
+
+Every Gmail save/send operation now uses a shared MIME builder. It fetches the
+latest Gist resume and attaches it as UTF-8 `resume.txt`, including direct Telegram
+saves/sends, A2A draft creation, private email/save and email/send, and updates to
+existing drafts before sending. The reviewed email body is preserved. Preview-only
+requests do not fetch an attachment or write to Gmail. If the resume fetch fails or
+is empty, no Gmail operation is attempted. The attachment reflects the resume at
+the time of saving/sending. Existing drafts are not retroactively modified until
+processed through the agent again. A PDF source is not configured yet.

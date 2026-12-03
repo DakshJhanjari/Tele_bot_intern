@@ -11,7 +11,7 @@ import threading
 import time
 from email_validation import validate_email
 from gmail_integration import get_gmail_service
-from email.message import EmailMessage
+from email_message import build_email_message
 import base64
 
 _lock = threading.Lock()
@@ -49,11 +49,7 @@ def perform(action, params):
                           'result': {'success': False, 'state': 'in_progress_or_uncertain'}}
     # Never automatically retry a write whose result may already have reached Gmail.
     try:
-        message = EmailMessage()
-        message['Subject'] = subject
-        if recipient:
-            message['To'] = recipient
-        message.set_content(body)
+        message = build_email_message(subject, body, recipient)
         raw = base64.urlsafe_b64encode(message.as_bytes()).decode()
         gmail = get_gmail_service()
         draft_id = params.get('draft_id')

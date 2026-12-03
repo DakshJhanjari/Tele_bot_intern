@@ -80,6 +80,7 @@ def _format_preview_text(recruiter_email: str, subject: str, body: str) -> str:
         f"👤 *To:* {to_display}\n"
         f"📌 *Subject:* {subject}\n\n"
         f"📝 *Body:*\n{body}\n\n"
+        "📎 Your latest résumé will be attached as resume.txt when saved or sent.\n\n"
         f"────────────────────────\n"
         f"Choose an action below:"
     )

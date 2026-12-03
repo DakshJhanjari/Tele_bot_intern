@@ -2,6 +2,7 @@ import base64
 import os
 import unittest
 from email import message_from_bytes
+from email.policy import default
 from unittest.mock import Mock, patch
 import test_timeouts  # installs offline SDK transports before importing Gmail
 import email_actions
@@ -21,9 +22,11 @@ class EmailActionsTests(unittest.TestCase):
         self.gmail.users.return_value.drafts.return_value.send.return_value.execute.return_value = {'id':'message-1'}
         self.transport = patch.object(email_actions,'get_gmail_service',return_value=self.gmail)
         self.transport.start()
+        self.resume = patch("email_message._get_resume",return_value="Latest resume\nExperience and education")
+        self.resume.start()
 
     def tearDown(self):
-        self.transport.stop();self.env.stop()
+        self.transport.stop();self.env.stop();self.resume.stop()
 
     def test_preview_does_not_save_draft(self):
         with patch.object(a2a_protocol,'generate_email_draft',return_value=DraftResponse(subject='Test',body='Preview',recruiter_email='')),patch.object(a2a_protocol,'create_draft') as save:
@@ -55,10 +58,10 @@ class EmailActionsTests(unittest.TestCase):
         drafts=self.gmail.users.return_value.drafts.return_value
         drafts.send.assert_called_once_with(userId='me',body={'id':'draft-1'})
         raw=drafts.create.call_args.kwargs['body']['message']['raw']
-        message=message_from_bytes(base64.urlsafe_b64decode(raw))
+        message=message_from_bytes(base64.urlsafe_b64decode(raw),policy=default)
         self.assertEqual(message['To'],self.params['recipient'])
         self.assertEqual(message['Subject'],self.params['subject'])
-        self.assertEqual(message.get_payload(decode=True).decode().rstrip('\n'),self.params['body'])
+        self.assertEqual(message.get_body(preferencelist=("plain",)).get_content().rstrip('\n'),self.params['body'])
 
     def test_timeout_is_not_retried(self):
         drafts=self.gmail.users.return_value.drafts.return_value

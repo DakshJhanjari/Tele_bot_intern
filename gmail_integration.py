@@ -1,7 +1,7 @@
 import base64
 import logging
 import os
-from email.message import EmailMessage
+from email_message import build_email_message
 
 from google.oauth2.credentials import Credentials
 from googleapiclient.discovery import build
@@ -62,13 +62,8 @@ def create_draft(subject: str, body: str, to_email: str = "") -> dict:
         The Gmail API draft resource dict (contains the draft ``id``).
     """
     validate_email(subject, body, to_email, False)
+    message = build_email_message(subject, body, to_email)
     service = get_gmail_service()
-
-    message = EmailMessage()
-    message.set_content(body)
-    message["Subject"] = subject
-    if to_email:
-        message["To"] = to_email
 
     encoded_message = base64.urlsafe_b64encode(message.as_bytes()).decode()
     create_body = {"message": {"raw": encoded_message}}
@@ -93,12 +88,8 @@ def send_email(subject: str, body: str, to_email: str) -> dict:
     if not to_email or not to_email.strip():
         raise ValueError("A recipient email address (to_email) is required to send an email.")
 
+    message = build_email_message(subject, body, to_email)
     service = get_gmail_service()
-
-    message = EmailMessage()
-    message.set_content(body)
-    message["Subject"] = subject
-    message["To"] = to_email.strip()
 
     encoded_message = base64.urlsafe_b64encode(message.as_bytes()).decode()
     send_body = {"raw": encoded_message}
