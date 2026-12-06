@@ -22,7 +22,7 @@ class EmailActionsTests(unittest.TestCase):
         self.gmail.users.return_value.drafts.return_value.send.return_value.execute.return_value = {'id':'message-1'}
         self.transport = patch.object(email_actions,'get_gmail_service',return_value=self.gmail)
         self.transport.start()
-        self.resume = patch("email_message._get_resume",return_value="Latest resume\nExperience and education")
+        self.resume = patch("email_message._get_resume_pdf",return_value=b"%PDF-1.4\nResume\n%%EOF")
         self.resume.start()
 
     def tearDown(self):

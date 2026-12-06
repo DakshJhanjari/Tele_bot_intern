@@ -26,11 +26,19 @@ Validation: python -B -W ignore::DeprecationWarning -m unittest discover -s test
 
 ## Resume attachment
 
-Every Gmail save/send operation now uses a shared MIME builder. It fetches the
-latest Gist resume and attaches it as UTF-8 `resume.txt`, including direct Telegram
-saves/sends, A2A draft creation, private email/save and email/send, and updates to
-existing drafts before sending. The reviewed email body is preserved. Preview-only
-requests do not fetch an attachment or write to Gmail. If the resume fetch fails or
-is empty, no Gmail operation is attempted. The attachment reflects the resume at
-the time of saving/sending. Existing drafts are not retroactively modified until
-processed through the agent again. A PDF source is not configured yet.
+Every Gmail save/send attaches `Daksh Jhanjari - Resume.pdf` as application/pdf
+through a shared MIME builder, including Telegram, A2A draft creation, private
+email/save and email/send, and updates to existing drafts before sending.
+The reviewed email body is preserved. Missing or invalid PDFs block Gmail writes.
+Preview-only requests do not load the PDF or write to Gmail. Existing drafts are
+not retroactively changed until processed through the agent again.
+
+The uploaded PDF is stored privately in Render's `resume.pdf.b64` secret file,
+mounted at `/etc/secrets/resume.pdf.b64`. Its base64 content decodes to the exact
+uploaded bytes. Future deployments retain this service-level secret file. Replace
+that file when the PDF changes. Do not commit personal resume files to Git.
+For local development, set RESUME_PDF_PATH to an existing PDF, or configure
+RESUME_PDF_BASE64_FILE to a private base64 file. Files must be at most 10 MB.
+
+The latest Gist text still informs generated pitches, but the attachment is the
+uploaded PDF. Updating the Gist does not update this PDF automatically.

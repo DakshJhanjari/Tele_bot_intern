@@ -11,7 +11,7 @@ from email_message import build_email_message
 
 
 class ResumeAttachmentTests(unittest.TestCase):
-    resume = 'Candidate résumé\nEducation and experience — current version.'
+    resume = b'%PDF-1.4\nCandidate resume PDF\n%%EOF'
 
     def assert_message(self, raw):
         message = message_from_bytes(base64.urlsafe_b64decode(raw), policy=default)
@@ -20,13 +20,13 @@ class ResumeAttachmentTests(unittest.TestCase):
         self.assertEqual(message.get_body(preferencelist=('plain',)).get_content().rstrip('\n'), 'Exact reviewed body')
         attachments = list(message.iter_attachments())
         self.assertEqual(len(attachments), 1)
-        self.assertEqual(attachments[0].get_filename(), 'resume.txt')
-        self.assertEqual(attachments[0].get_content_type(), 'text/plain')
-        self.assertEqual(attachments[0].get_payload(decode=True), self.resume.encode('utf-8'))
+        self.assertEqual(attachments[0].get_filename(), 'Daksh Jhanjari - Resume.pdf')
+        self.assertEqual(attachments[0].get_content_type(), 'application/pdf')
+        self.assertEqual(attachments[0].get_payload(decode=True), self.resume)
 
     def test_direct_drafts_and_sends_attach_resume(self):
         for operation in ['create_draft','send_email']:
-            with self.subTest(operation=operation),patch('email_message._get_resume',return_value=self.resume),patch.object(gmail_integration,'get_gmail_service') as get:
+            with self.subTest(operation=operation),patch('email_message._get_resume_pdf',return_value=self.resume),patch.object(gmail_integration,'get_gmail_service') as get:
                 getattr(gmail_integration,operation)('Reviewed subject','Exact reviewed body','person@example.com')
                 users=get.return_value.users.return_value
                 if operation=='create_draft': raw=users.drafts.return_value.create.call_args.kwargs['body']['message']['raw']
@@ -39,7 +39,7 @@ class ResumeAttachmentTests(unittest.TestCase):
                 email_actions._requests.clear()
                 params={'token':'test-key','request_id':'unique','subject':'Reviewed subject','body':'Exact reviewed body','recipient':'person@example.com'}
                 if existing:params['draft_id']='existing-draft'
-                with self.subTest(action=action,existing=existing),patch.dict(os.environ,{'A2A_EMAIL_ACTION_TOKEN':'test-key'}),patch('email_message._get_resume',return_value=self.resume) as resume,patch.object(email_actions,'get_gmail_service') as get:
+                with self.subTest(action=action,existing=existing),patch.dict(os.environ,{'A2A_EMAIL_ACTION_TOKEN':'test-key'}),patch('email_message._get_resume_pdf',return_value=self.resume) as resume,patch.object(email_actions,'get_gmail_service') as get:
                     drafts=get.return_value.users.return_value.drafts.return_value
                     drafts.create.return_value.execute.return_value={'id':'new-draft'}
                     drafts.send.return_value.execute.return_value={'id':'sent'}
@@ -54,19 +54,41 @@ class ResumeAttachmentTests(unittest.TestCase):
 
     def test_resume_failure_prevents_all_gmail_operations(self):
         for operation in ['create_draft','send_email']:
-            with self.subTest(operation=operation),patch('email_message._get_resume',side_effect=ValueError('Unavailable')),patch.object(gmail_integration,'get_gmail_service') as get:
+            with self.subTest(operation=operation),patch('email_message._get_resume_pdf',side_effect=ValueError('Unavailable')),patch.object(gmail_integration,'get_gmail_service') as get:
                 with self.assertRaises(ValueError):getattr(gmail_integration,operation)('Subject','Body','person@example.com')
                 get.assert_not_called()
         email_actions._requests.clear()
-        with patch.dict(os.environ,{'A2A_EMAIL_ACTION_TOKEN':'test-key'}),patch('email_message._get_resume',side_effect=ValueError('Unavailable')),patch.object(email_actions,'get_gmail_service') as get:
+        with patch.dict(os.environ,{'A2A_EMAIL_ACTION_TOKEN':'test-key'}),patch('email_message._get_resume_pdf',side_effect=ValueError('Unavailable')),patch.object(email_actions,'get_gmail_service') as get:
             outcome=email_actions.perform('send',{'token':'test-key','request_id':'failed','subject':'Subject','body':'Body','recipient':'person@example.com'})
             self.assertFalse(outcome['success']);get.assert_not_called()
 
     def test_attachment_uses_fresh_resume_for_each_new_message(self):
-        with patch('email_message._get_resume',side_effect=['Version one','Version two']):
+        with patch('email_message._get_resume_pdf',side_effect=[b'%PDF-1.4 Version one %%EOF',b'%PDF-1.4 Version two %%EOF']):
             messages=[build_email_message('Subject','Body') for _ in range(2)]
-        self.assertEqual([next(m.iter_attachments()).get_payload(decode=True) for m in messages],[b'Version one',b'Version two'])
+        self.assertEqual([next(m.iter_attachments()).get_payload(decode=True) for m in messages],[b'%PDF-1.4 Version one %%EOF',b'%PDF-1.4 Version two %%EOF'])
 
-    def test_empty_resume_is_not_sent(self):
-        with patch('email_message._get_resume',return_value='   '):
-            with self.assertRaises(ValueError):build_email_message('Subject','Body')
+    def test_missing_or_invalid_pdf_is_not_sent(self):
+        import tempfile
+        from pathlib import Path
+        from email_message import _get_resume_pdf
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "resume.pdf"
+            with patch.dict(os.environ, {'RESUME_PDF_PATH':str(path)}):
+                with self.assertRaises(FileNotFoundError):build_email_message('Subject','Body')
+                for content in [b'', b'plain text resume', b'%PDF-1.4 truncated']:
+                    path.write_bytes(content)
+                    with self.assertRaises(ValueError):build_email_message('Subject','Body')
+                path.write_bytes(self.resume)
+                self.assertEqual(_get_resume_pdf(),self.resume)
+
+    def test_private_base64_file_preserves_pdf_bytes(self):
+        import tempfile
+        from pathlib import Path
+        from email_message import _get_resume_pdf
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "resume.pdf.b64"
+            path.write_bytes(base64.b64encode(self.resume))
+            with patch.dict(os.environ, {'RESUME_PDF_PATH':'','RESUME_PDF_BASE64_FILE':str(path)}):
+                self.assertEqual(_get_resume_pdf(),self.resume)
+                path.write_bytes(b'invalid base64!')
+                with self.assertRaises(ValueError):_get_resume_pdf()
